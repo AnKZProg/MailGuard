@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { Inbox, Archive, ShieldAlert, Users, RefreshCw, Ban, Newspaper } from "lucide-react";
+import { Inbox, Archive, ShieldAlert, Users, RefreshCw, Ban, Newspaper, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 
 const PAGES = [
@@ -13,6 +13,7 @@ const PAGES = [
   { label: "Expéditeurs bloqués", href: "/blocked", icon: Ban },
   { label: "Sécurité", href: "/security", icon: ShieldAlert },
   { label: "Comptes", href: "/accounts", icon: Users },
+  { label: "Aide", href: "/aide", icon: CircleHelp },
 ] as const;
 
 export function CommandPalette() {

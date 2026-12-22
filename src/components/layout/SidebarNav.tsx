@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Inbox, ShieldAlert, Archive, Users, Ban } from "lucide-react";
+import { Inbox, ShieldAlert, Archive, Users, Ban, CircleHelp } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 type Badge = { count: number; tone: "neutral" | "danger" | "warning" };
 
 type Props = {
-  badges: Partial<Record<"/" | "/quarantine" | "/blocked" | "/security" | "/accounts", Badge>>;
+  badges: Partial<Record<"/" | "/quarantine" | "/blocked" | "/security" | "/accounts" | "/aide", Badge>>;
 };
 
 const NAV_ITEMS = [
@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { href: "/blocked", label: "Bloqués", icon: Ban },
   { href: "/security", label: "Sécurité", icon: ShieldAlert },
   { href: "/accounts", label: "Comptes", icon: Users },
+  { href: "/aide", label: "Aide", icon: CircleHelp },
 ] as const;
 
 const compactCount = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
