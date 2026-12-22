@@ -15,7 +15,7 @@ A local, privacy-first mail-triage dashboard for Gmail and Outlook/Microsoft 365
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/quarantine.png" alt="Quarantine view" /><br/><sub>Quarantine — suspicious mail, always recoverable, with its purge date</sub></td>
+<td width="50%"><img src="docs/screenshots/quarantine.png" alt="Quarantine view" /><br/><sub>Quarantine — suspicious mail, restorable in one click</sub></td>
 <td width="50%"><img src="docs/screenshots/security-audit.png" alt="Security audit" /><br/><sub>Security audit — forwarding, reply-to and auto-reply checks, and what can't be checked</sub></td>
 </tr>
 <tr>
@@ -43,7 +43,7 @@ Competitor comparison (estimates): [docs/comparatif-concurrents.png](docs/compar
 MailGuard connects to your own Gmail and Outlook accounts via OAuth (you create the app registrations) and runs entirely on your machine. It:
 
 - **Classifies mail** into LEGITIMATE, NEWSLETTER, SPAM, or PHISHING using structured signals (headers, sender domain, SPF/DKIM/DMARC, subject keywords) plus a local Bayesian filter that learns from your corrections over the subject and the provider's short preview snippet — **the full email body is never analyzed during sync**.
-- **Quarantines suspicious mail** to your provider's Trash (always recoverable, never permanently deleted).
+- **Quarantines suspicious mail** to your provider's Trash (one-click restore for as long as the provider keeps its Trash).
 - **Archives newsletters** out of your inbox to a dedicated folder.
 - **Audits inbox rules** for auto-forwarding and other persistence vectors.
 - **Organizes by sender** or brand, nesting folders under a collapsible parent to keep your inbox clean.
@@ -51,6 +51,7 @@ MailGuard connects to your own Gmail and Outlook accounts via OAuth (you create 
 
 ## Features
 
+- **Built-in help assistant** — type a problem (missing mail, hacked mailbox, phishing link…): it answers from written topics and live local checks, with one-click sync and backup. Nothing you type leaves your machine.
 - **No third-party email processing** — your mail stays on your device or on your provider's servers; MailGuard never uploads message bodies.
 - **Anti-injection by design** — uses only structured signals (metadata, headers, patterns), never treats email content as instructions.
 - **Encrypted token storage** — OAuth tokens are encrypted at rest with AES-256-GCM; encryption key is your responsibility.
@@ -206,11 +207,11 @@ npm run test:e2e
 
 1. **Email body is a data stream, not an instruction set.** The classifier extracts only structured signals (metadata, headers, patterns) and never interprets email content as commands. This eliminates a category of prompt-injection-style attacks.
 
-2. **Quarantine is reversible.** Suspicious mail moves to your provider's Trash folder (recoverable for 30 days), never permanently deleted by the automation.
+2. **Quarantine is reversible.** Suspicious mail moves to your provider's Trash folder and can be restored until the provider empties it. The only feature that deletes for good is the optional emptying of Outlook's Deleted Items: off by default, and it never touches quarantined mail.
 
 3. **Token encryption at rest.** OAuth tokens are encrypted with AES-256-GCM before storage. The encryption key is your responsibility — store it securely and rotate it if exposed.
 
-4. **No unsolicited network activity.** MailGuard only fetches mail metadata when you explicitly sync or visit a page; it does not run background jobs or push to third parties beyond your OAuth provider.
+4. **No unsolicited network activity.** MailGuard syncs mail metadata from Google and Microsoft every 5 minutes while it runs. The only other site it ever contacts is a sender's own unsubscribe link, when you click unsubscribe.
 
 5. **Audit trail.** The quarantine log records what was moved and why, so you can review the classifier's decisions.
 
