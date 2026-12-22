@@ -26,7 +26,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "lucide-react": "^1.41.0",
-    "next": "16.4.3",
+    "next": "16.5.3",
     "prisma": "^7.10.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -46,14 +46,16 @@
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^5.0.5",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.3",
     "jsdom": "^30.1.3",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.0.5"
   },
   "overrides": {
-    "minimatch": "^11.0.5"
+    "minimatch": "^11.0.21",
+    "effect": "3.22.6",
+    "mysql2": "^3.24.7"
   },
   "allowScripts": {
     "unrs-resolver@1.12.2": true,
