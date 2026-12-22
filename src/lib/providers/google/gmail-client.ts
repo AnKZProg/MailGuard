@@ -1,3 +1,5 @@
+import { providerFetch } from "@/lib/http/provider-fetch";
+
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 const METADATA_HEADERS = [
@@ -31,7 +33,7 @@ export class GmailApiError extends Error {
   }
 }
 
-async function parseErrorReason(response: Response): Promise<string | undefined> {
+export async function parseErrorReason(response: Response): Promise<string | undefined> {
   try {
     const body = (await response.clone().json()) as { error?: { errors?: { reason?: string }[]; status?: string } };
     return body.error?.errors?.[0]?.reason ?? body.error?.status;
@@ -51,7 +53,7 @@ async function gmailFetch(accessToken: string, path: string, params?: Record<str
       }
     }
   }
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const response = await providerFetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!response.ok) {
     const retryAfter = response.headers.get("Retry-After");
     const reason = await parseErrorReason(response);
@@ -111,6 +113,16 @@ export async function listMessageIds(
   return (await response.json()) as ListMessagesResponse;
 }
 
+/** Ids of the unread mail received since then, every folder except Spam and Trash. */
+export async function listUnreadIds(accessToken: string, sinceEpochSeconds: number, pageToken?: string) {
+  const response = await gmailFetch(accessToken, "/messages", {
+    q: `after:${sinceEpochSeconds} is:unread`,
+    maxResults: "500",
+    ...(pageToken ? { pageToken } : {}),
+  });
+  return (await response.json()) as ListMessagesResponse;
+}
+
 export async function getMessageMetadata(accessToken: string, messageId: string): Promise<GmailMessage> {
   const response = await gmailFetch(accessToken, `/messages/${messageId}`, {
     format: "metadata",
@@ -125,7 +137,7 @@ export async function ensureLabel(accessToken: string, labelName: string): Promi
   const existing = labels?.find((label) => label.name === labelName);
   if (existing) return existing.id;
 
-  const createResponse = await fetch(`${GMAIL_BASE}/labels`, {
+  const createResponse = await providerFetch(`${GMAIL_BASE}/labels`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ name: labelName, labelListVisibility: "labelShow", messageListVisibility: "show" }),
@@ -155,7 +167,7 @@ export async function listCustomLabels(accessToken: string): Promise<{ id: strin
 /** Renaming a label re-parents it in Gmail's UI (hierarchy is purely name-based,
  * inferred from "/") without touching which messages carry it. */
 export async function renameLabel(accessToken: string, labelId: string, newName: string): Promise<void> {
-  const response = await fetch(`${GMAIL_BASE}/labels/${labelId}`, {
+  const response = await providerFetch(`${GMAIL_BASE}/labels/${labelId}`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ name: newName }),
@@ -168,7 +180,7 @@ export async function renameLabel(accessToken: string, labelId: string, newName:
 /** Deleting a Gmail label does not delete the messages that had it — they simply
  * lose that label, keeping whatever other labels they have. */
 export async function deleteLabel(accessToken: string, labelId: string): Promise<void> {
-  const response = await fetch(`${GMAIL_BASE}/labels/${labelId}`, {
+  const response = await providerFetch(`${GMAIL_BASE}/labels/${labelId}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -183,7 +195,7 @@ export async function modifyLabels(
   addLabelIds: string[],
   removeLabelIds: string[],
 ): Promise<void> {
-  const response = await fetch(`${GMAIL_BASE}/messages/${messageId}/modify`, {
+  const response = await providerFetch(`${GMAIL_BASE}/messages/${messageId}/modify`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ addLabelIds, removeLabelIds }),
@@ -231,7 +243,7 @@ export async function getMessageBody(accessToken: string, messageId: string): Pr
  * caller has to retry forever.
  */
 export async function trashMessage(accessToken: string, messageId: string): Promise<void> {
-  const response = await fetch(`${GMAIL_BASE}/messages/${messageId}/trash`, {
+  const response = await providerFetch(`${GMAIL_BASE}/messages/${messageId}/trash`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -240,12 +252,6 @@ export async function trashMessage(accessToken: string, messageId: string): Prom
   }
 }
 
-export async function listTrashMessageIds(accessToken: string): Promise<string[]> {
-  return listMessageIdsByLabel(accessToken, "TRASH");
-}
-
-/** Enumerates every message currently carrying the given label id (used to find
- * whatever is still sitting in a custom label for cleanup/migration). */
 /** Gmail's own full-text search (subject, body, attachments names…), first page only. */
 export async function searchMessageIds(accessToken: string, query: string, limit: number): Promise<string[]> {
   const response = await gmailFetch(accessToken, "/messages", { q: query, maxResults: String(limit) });
@@ -253,6 +259,7 @@ export async function searchMessageIds(accessToken: string, query: string, limit
   return (page.messages ?? []).map((m) => m.id);
 }
 
+/** Enumerates every message currently carrying the given label id. */
 export async function listMessageIdsByLabel(accessToken: string, labelId: string): Promise<string[]> {
   const ids: string[] = [];
   let pageToken: string | undefined;
@@ -274,32 +281,11 @@ export async function listMessageIdsByLabel(accessToken: string, labelId: string
  * hard-deleted elsewhere) — that's the goal state, so it's treated as success.
  */
 export async function untrashMessage(accessToken: string, messageId: string): Promise<void> {
-  const response = await fetch(`${GMAIL_BASE}/messages/${messageId}/untrash`, {
+  const response = await providerFetch(`${GMAIL_BASE}/messages/${messageId}/untrash`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok && response.status !== 404) {
     throw new GmailApiError(`Sortie de la corbeille Gmail échouée: ${messageId}`, response.status);
-  }
-}
-
-export class InsufficientScopeError extends Error {}
-
-/**
- * Permanent delete — requires the `https://mail.google.com/` scope, which
- * MailGuard does NOT request (gmail.modify covers trash/labels only, not hard
- * delete). Throws InsufficientScopeError on 403 so callers can report the
- * limitation clearly instead of a generic failure.
- */
-export async function permanentlyDeleteMessage(accessToken: string, messageId: string): Promise<void> {
-  const response = await fetch(`${GMAIL_BASE}/messages/${messageId}`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (response.status === 403) {
-    throw new InsufficientScopeError("Suppression définitive Gmail : autorisation insuffisante (scope mail.google.com requis)");
-  }
-  if (!response.ok && response.status !== 404) {
-    throw new GmailApiError(`Suppression définitive Gmail échouée: ${messageId}`, response.status);
   }
 }

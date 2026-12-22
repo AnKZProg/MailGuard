@@ -83,4 +83,25 @@ describe("withBackoff", () => {
     await expect(runAndFlush(withBackoff(fn))).resolves.toBe("ok");
     expect(fn).toHaveBeenCalledTimes(2);
   });
+
+  it("retries a dropped connection", async () => {
+    const fn = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce("ok");
+    await expect(runAndFlush(withBackoff(fn))).resolves.toBe("ok");
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a request that hit its own deadline", async () => {
+    const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    const fn = vi.fn().mockRejectedValueOnce(timeout).mockResolvedValueOnce("ok");
+    await expect(runAndFlush(withBackoff(fn))).resolves.toBe("ok");
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps a long Retry-After at one minute", async () => {
+    const fn = vi.fn().mockRejectedValueOnce({ status: 429, retryAfterSeconds: 3600 }).mockResolvedValueOnce("ok");
+    const pending = withBackoff(fn);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(pending).resolves.toBe("ok");
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
 });

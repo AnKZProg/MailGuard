@@ -2,15 +2,18 @@ import { Ban, Search } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { BlockedSendersList } from "@/components/blocked/BlockedSendersList";
 import { listBlockedSenders, toClientPolicies } from "@/lib/queries/blocked-senders";
+import { single, type RawSearchParams } from "@/lib/queries/inbox-url";
 
 export const dynamic = "force-dynamic";
 
 type Props = {
-  searchParams: Promise<{ cursor?: string; q?: string }>;
+  searchParams: Promise<RawSearchParams>;
 };
 
 export default async function BlockedPage({ searchParams }: Props) {
-  const { cursor, q } = await searchParams;
+  const params = await searchParams;
+  const cursor = single(params.cursor);
+  const q = single(params.q);
   const { policies, nextCursor } = await listBlockedSenders(cursor, q);
   const hasSearch = Boolean(q?.trim());
 

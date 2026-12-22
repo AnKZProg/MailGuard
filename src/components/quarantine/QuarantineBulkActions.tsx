@@ -15,15 +15,15 @@ export function QuarantineBulkActions({ itemCount }: { itemCount: number }) {
   if (itemCount === 0) return null;
 
   async function handlePurgeAll() {
-    if (!confirm(`Supprimer définitivement les ${itemCount} message(s) en quarantaine (direction corbeille) ? Cette action est immédiate.`)) {
+    if (!confirm(`Retirer les ${itemCount} message(s) de la quarantaine ? Ils restent dans la corbeille de ta boîte, jusqu'à ce qu'elle soit vidée.`)) {
       return;
     }
     setBusy("purge");
     try {
       const summary = await purgeAllNow();
-      toast.success(`${summary.purged} message(s) supprimé(s)${summary.failed ? `, ${summary.failed} échec(s)` : ""}`);
+      toast.success(`${summary.purged} message(s) retiré(s) de la quarantaine${summary.failed ? `, ${summary.failed} échec(s)` : ""}`);
     } catch {
-      toast.error("Échec de la suppression en masse");
+      toast.error("Échec de la mise à jour de la quarantaine");
     } finally {
       setBusy(null);
       startTransition(() => router.refresh());
@@ -66,7 +66,7 @@ export function QuarantineBulkActions({ itemCount }: { itemCount: number }) {
         className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-verdict-phishing/40 px-3 text-[13px] font-medium text-verdict-phishing transition-colors hover:bg-verdict-phishing-soft disabled:opacity-60"
       >
         <Trash2 className={cn("h-3.5 w-3.5", busy === "purge" && "animate-pulse")} strokeWidth={1.75} />
-        Tout supprimer
+        Vider la quarantaine
       </button>
     </div>
   );

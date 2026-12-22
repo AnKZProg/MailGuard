@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getValidAccessToken } from "@/lib/providers/token-manager";
 import { getMessageBody as getGmailBody } from "@/lib/providers/google/gmail-client";
-import { getMessageBody as getGraphBody } from "@/lib/providers/microsoft/graph-client";
+import { getStoredMessageBody } from "@/lib/providers/microsoft/stored-message";
 import { isSameOriginRequest } from "@/lib/http/same-origin";
 
 export async function GET(request: Request, context: RouteContext<"/api/messages/[id]/body">) {
@@ -24,7 +24,7 @@ export async function GET(request: Request, context: RouteContext<"/api/messages
     const body =
       message.account.provider === "GOOGLE"
         ? await getGmailBody(accessToken, message.providerMessageId)
-        : await getGraphBody(accessToken, message.providerMessageId);
+        : await getStoredMessageBody(accessToken, message);
     return NextResponse.json(body);
   } catch (err) {
     console.error("[messages/body]", err);

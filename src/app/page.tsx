@@ -10,17 +10,18 @@ import { UnsubscribeAllButton } from "@/components/mail/UnsubscribeAllButton";
 import { TrashAllNewslettersButton } from "@/components/mail/TrashAllNewslettersButton";
 import { InboxFilters } from "@/components/mail/InboxFilters";
 import { ShortcutHint } from "@/components/mail/ShortcutHint";
-import { inboxHref, parseInboxQuery } from "@/lib/queries/inbox-url";
+import { inboxHref, parseInboxQuery, single, type RawSearchParams } from "@/lib/queries/inbox-url";
 import { toInboxRows } from "@/lib/queries/inbox-rows";
 import { searchMailContent } from "@/lib/queries/content-search";
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ open?: string; verdict?: string; account?: string; q?: string; body?: string; cursor?: string }>;
+  searchParams: Promise<RawSearchParams>;
 }) {
   const params = await searchParams;
-  const { open, cursor } = params;
+  const open = single(params.open);
+  const cursor = single(params.cursor);
   const query = parseInboxQuery(params);
   const { verdict } = query;
   const accounts = await db.account.findMany({ select: { id: true, emailAddress: true }, orderBy: { emailAddress: "asc" } });

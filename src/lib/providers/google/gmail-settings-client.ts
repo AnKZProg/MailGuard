@@ -1,12 +1,26 @@
+import { providerFetch } from "@/lib/http/provider-fetch";
+import { GmailApiError, parseErrorReason } from "@/lib/providers/google/gmail-client";
+import { isQuotaReason, withBackoff } from "@/lib/sync/backoff";
+
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
-async function settingsFetch<T>(accessToken: string, path: string): Promise<T | null> {
-  const response = await fetch(`${GMAIL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
-  // 403 here typically means the granted scope doesn't cover this specific settings
+function settingsFetch<T>(accessToken: string, path: string): Promise<T | null> {
+  return withBackoff(() => fetchSettingOnce<T>(accessToken, path));
+}
+
+async function fetchSettingOnce<T>(accessToken: string, path: string): Promise<T | null> {
+  const response = await providerFetch(`${GMAIL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  // Quota errors are 403s too. Reading one as "nothing configured" would mark a
+  // live forwarding alert as resolved, so those fail the audit and are retried.
+  if (response.status === 403) {
+    const reason = await parseErrorReason(response);
+    if (isQuotaReason(reason)) throw new GmailApiError(`Quota Gmail atteint: ${path}`, 403, undefined, reason);
+  }
+  // Any other 403 here typically means the granted scope doesn't cover this specific settings
   // endpoint (e.g. forwardingAddresses needs gmail.settings.sharing, which we don't
   // request) — degrade gracefully rather than failing the whole audit.
   if (response.status === 403 || response.status === 404) return null;
-  if (!response.ok) throw new Error(`Requête settings Gmail échouée: ${path} (${response.status})`);
+  if (!response.ok) throw new GmailApiError(`Requête settings Gmail échouée: ${path} (${response.status})`, response.status);
   // A 2xx response with an empty or non-JSON body has been observed for some
   // accounts on this endpoint — treat it the same as "no finding" instead of
   // throwing SyntaxError and failing the whole audit on every sync.
@@ -69,7 +83,7 @@ export async function ensureSenderBlockFilter(accessToken: string, matchValue: s
   });
   if (alreadyBlocked) return;
 
-  const response = await fetch(`${GMAIL_BASE}/settings/filters`, {
+  const response = await providerFetch(`${GMAIL_BASE}/settings/filters`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -95,7 +109,7 @@ export async function removeSenderBlockFilter(accessToken: string, matchValue: s
   });
   if (!match) return;
 
-  const response = await fetch(`${GMAIL_BASE}/settings/filters/${match.id}`, {
+  const response = await providerFetch(`${GMAIL_BASE}/settings/filters/${match.id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}` },
   });

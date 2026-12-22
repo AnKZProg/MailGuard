@@ -6,14 +6,23 @@ export type InboxQuery = { verdict?: Verdict; account?: string; q?: string; body
 const VERDICTS = new Set<string>(["LEGITIMATE", "NEWSLETTER", "SPAM", "PHISHING"]);
 const MAX_SEARCH_LENGTH = 200;
 
+export type RawSearchParams = Record<string, string | string[] | undefined>;
+
+/** `?q=a&q=b` gives an array: only a single value means anything, anything else is ignored. */
+export function single(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
 /** Search params are user-editable: an unknown verdict would otherwise reach Prisma's enum and 500. */
-export function parseInboxQuery(raw: { verdict?: string; account?: string; q?: string; body?: string }): InboxQuery {
-  const q = raw.q?.trim().slice(0, MAX_SEARCH_LENGTH);
+export function parseInboxQuery(raw: RawSearchParams): InboxQuery {
+  const q = single(raw.q)?.trim().slice(0, MAX_SEARCH_LENGTH);
+  const verdict = single(raw.verdict);
+  const account = single(raw.account);
   return {
-    verdict: raw.verdict && VERDICTS.has(raw.verdict) ? (raw.verdict as Verdict) : undefined,
-    account: raw.account || undefined,
+    verdict: verdict && VERDICTS.has(verdict) ? (verdict as Verdict) : undefined,
+    account: account || undefined,
     q: q || undefined,
-    body: q && raw.body === "1" ? "1" : undefined,
+    body: q && single(raw.body) === "1" ? "1" : undefined,
   };
 }
 

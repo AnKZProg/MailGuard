@@ -30,12 +30,19 @@ const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quo
 // rendered, they make the list's ellipsis float alone at the end of an apparently short line.
 const INVISIBLE_PADDING = /[\u034F\u00AD\u200B-\u200F\u2060\uFEFF]/g;
 
+const MAX_CODE_POINT = 0x10ffff;
+
+/** An out-of-range code point makes String.fromCodePoint throw, which takes the whole inbox page down: keep such an entity as written. */
+function codePointOrEntity(codePoint: number, entity: string): string {
+  return Number.isInteger(codePoint) && codePoint > 0 && codePoint <= MAX_CODE_POINT ? String.fromCodePoint(codePoint) : entity;
+}
+
 /** Gmail returns snippets HTML-escaped ("d&#39;accès"); React would print the entities literally. */
 export function cleanSnippet(snippet: string | null): string | null {
   if (!snippet) return null;
   const decoded = snippet
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (entity, code: string) => codePointOrEntity(Number(code), entity))
+    .replace(/&#x([0-9a-f]+);/gi, (entity, code: string) => codePointOrEntity(parseInt(code, 16), entity))
     .replace(/&([a-z]+);/gi, (entity, name: string) => NAMED_ENTITIES[name.toLowerCase()] ?? entity);
   const cleaned = decoded.replace(INVISIBLE_PADDING, "").replace(/\s+/g, " ").trim();
   return cleaned || null;

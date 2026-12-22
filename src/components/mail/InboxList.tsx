@@ -70,7 +70,11 @@ export function InboxList({ rows, openId, closeHref, loadMoreHref }: Props) {
           action: {
             label: "Annuler",
             onClick: async () => {
-              await restoreNow(row.id);
+              const result = await restoreNow(row.id);
+              if (!result.ok) {
+                toast.error(result.message);
+                return;
+              }
               hide(row.id, false);
               router.refresh();
             },
@@ -201,7 +205,7 @@ export function InboxList({ rows, openId, closeHref, loadMoreHref }: Props) {
                         <time
                           title={row.dateTitle}
                           className={cn(
-                            "ml-auto shrink-0 text-[11.5px] tabular-nums group-hover:invisible",
+                            "ml-auto shrink-0 text-[11.5px] tabular-nums group-hover:invisible group-focus-within:invisible",
                             row.isRead ? "text-text-tertiary" : "font-medium text-text-secondary",
                           )}
                         >
@@ -224,7 +228,7 @@ export function InboxList({ rows, openId, closeHref, loadMoreHref }: Props) {
                       </div>
                     </div>
                   </Link>
-                  <div className="absolute right-3 top-1.5 hidden items-center gap-0.5 rounded-md border border-border-subtle bg-surface-0 p-0.5 shadow-[var(--elevation-sm)] group-hover:flex">
+                  <div className="absolute right-3 top-1.5 pointer-events-none flex items-center gap-0.5 rounded-md border border-border-subtle bg-surface-0 p-0.5 opacity-0 shadow-[var(--elevation-sm)] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
                     <RowAction label="Quarantaine (e)" onClick={() => quarantine(row)} tone="newsletter">
                       <Archive className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </RowAction>

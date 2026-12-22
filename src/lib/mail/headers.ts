@@ -23,11 +23,33 @@ type AuthResults = { spf: string | null; dkim: string | null; dmarc: string | nu
  */
 export function parseAuthenticationResults(headerValue: string | undefined | null): AuthResults {
   if (!headerValue) return { spf: null, dkim: null, dmarc: null };
-  const extract = (mechanism: "spf" | "dkim" | "dmarc"): string | null => {
-    const match = headerValue.match(new RegExp(`${mechanism}=([a-zA-Z-]+)`, "i"));
-    return match ? match[1].toLowerCase() : null;
+  const clauses = withoutFreeText(headerValue)
+    .split(";")
+    .map((clause) => clause.trim().toLowerCase());
+  const resultsOf = (mechanism: "spf" | "dkim" | "dmarc"): string[] => {
+    const pattern = new RegExp(`^${mechanism}\\s*=\\s*([a-z]+)`);
+    return clauses.map((clause) => clause.match(pattern)?.[1]).filter((result) => result !== undefined);
   };
-  return { spf: extract("spf"), dkim: extract("dkim"), dmarc: extract("dmarc") };
+  // A mail can carry several DKIM signatures: one valid is enough. SPF and DMARC have one result each,
+  // so if two disagree something was slipped in, and the bad one is believed.
+  const strictest = (results: string[]) => results.find((result) => result !== "pass") ?? results[0] ?? null;
+  const dkim = resultsOf("dkim");
+  return {
+    spf: strictest(resultsOf("spf")),
+    dkim: dkim.includes("pass") ? "pass" : (dkim[0] ?? null),
+    dmarc: strictest(resultsOf("dmarc")),
+  };
+}
+
+/** Drops quoted strings and (nested) comments, where a sender's address can carry a fake "; dmarc=pass". */
+function withoutFreeText(value: string): string {
+  let text = value.replace(/"(?:[^"\\]|\\.)*"/g, " ");
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/\([^()]*\)/g, " ");
+  } while (text !== previous);
+  return text;
 }
 
 export function countRecipients(headerValue: string | undefined | null): number {

@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const actions = vi.hoisted(() => ({
   quarantineNow: vi.fn<(id: string) => Promise<void>>(async () => {}),
-  restoreNow: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  restoreNow: vi.fn<(id: string) => Promise<{ ok: true }>>(async () => ({ ok: true })),
   trashNow: vi.fn<(id: string) => Promise<void>>(async () => {}),
 }));
 vi.mock("@/app/actions/message-actions", () => actions);

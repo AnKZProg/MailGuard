@@ -1,7 +1,6 @@
-import { RotateCcw } from "lucide-react";
 import { VerdictBadge } from "@/components/mail/VerdictBadge";
 import { SenderAvatar } from "@/components/mail/SenderAvatar";
-import { restoreNow } from "@/app/actions/message-actions";
+import { RestoreButton } from "./RestoreButton";
 import { formatDateTime } from "@/lib/format/mail-date";
 import type { Message, QuarantineItem, Verdict } from "@prisma/client";
 
@@ -9,9 +8,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function purgeLabel(purgeAfter: Date, now: number): { text: string; urgent: boolean } {
   const days = Math.ceil((purgeAfter.getTime() - now) / DAY_MS);
-  if (days <= 0) return { text: "purge imminente", urgent: true };
-  if (days === 1) return { text: "purge demain", urgent: true };
-  return { text: `purge dans ${days} jours`, urgent: days <= 3 };
+  if (days <= 0) return { text: "sort de la liste aujourd'hui", urgent: true };
+  if (days === 1) return { text: "sort de la liste demain", urgent: true };
+  return { text: `encore ${days} jours`, urgent: days <= 3 };
 }
 
 type Props = {
@@ -48,15 +47,7 @@ export function QuarantineRow({ item, now }: Props) {
         >
           {purge.text}
         </span>
-        <form action={restoreNow.bind(null, item.messageId)}>
-          <button
-            type="submit"
-            className="flex h-7 items-center gap-1.5 rounded-md border border-border-default bg-surface-0 px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-2"
-          >
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Restaurer
-          </button>
-        </form>
+        <RestoreButton messageId={item.messageId} subject={message.subject || "(sans objet)"} />
       </div>
     </div>
   );

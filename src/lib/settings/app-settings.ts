@@ -24,6 +24,31 @@ export async function setShadowMode(enabled: boolean): Promise<void> {
   });
 }
 
+const AUTO_EMPTY_TRASH_KEY = "autoEmptyTrash";
+
+/**
+ * Off unless the user turned it on: emptying Deleted Items is the one thing
+ * MailGuard does that can't be undone. Observation mode overrides it — that
+ * mode promises nothing in the mailbox changes on its own.
+ */
+export async function isAutoEmptyTrashEnabled(): Promise<boolean> {
+  return (await getAutoEmptyTrashPreference()) && !(await isShadowModeEnabled());
+}
+
+/** The stored preference itself, for the settings page (ignores observation mode). */
+export async function getAutoEmptyTrashPreference(): Promise<boolean> {
+  const setting = await db.appSetting.findUnique({ where: { key: AUTO_EMPTY_TRASH_KEY } });
+  return setting?.value === "true";
+}
+
+export async function setAutoEmptyTrash(enabled: boolean): Promise<void> {
+  await db.appSetting.upsert({
+    where: { key: AUTO_EMPTY_TRASH_KEY },
+    create: { key: AUTO_EMPTY_TRASH_KEY, value: String(enabled) },
+    update: { value: String(enabled) },
+  });
+}
+
 const ALLOWLIST_ONLY_PREFIX = "allowlistOnly:";
 
 /** Boxes in "allowlist only" mode, mapped to the moment the mode was turned on

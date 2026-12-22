@@ -9,20 +9,20 @@
   --border-default: oklch(82% 0.006 250);
   --text-primary: oklch(20% 0.01 250);
   --text-secondary: oklch(42% 0.01 250);
-  --text-tertiary: oklch(58% 0.01 250);
+  --text-tertiary: oklch(51% 0.01 250);
 
   --accent: oklch(46% 0.13 240);
   --accent-strong: oklch(38% 0.14 240);
   --accent-soft: oklch(93% 0.03 240);
   --accent-contrast: oklch(99% 0.005 240);
 
-  --verdict-legitimate: oklch(52% 0.13 155);
+  --verdict-legitimate: oklch(47% 0.12 155);
   --verdict-legitimate-soft: oklch(94% 0.05 155);
-  --verdict-newsletter: oklch(62% 0.14 75);
+  --verdict-newsletter: oklch(49% 0.11 70);
   --verdict-newsletter-soft: oklch(94% 0.06 75);
-  --verdict-spam: oklch(55% 0.01 250);
+  --verdict-spam: oklch(48% 0.01 250);
   --verdict-spam-soft: oklch(92% 0.004 250);
-  --verdict-phishing: oklch(52% 0.19 25);
+  --verdict-phishing: oklch(49% 0.19 25);
   --verdict-phishing-soft: oklch(93% 0.06 25);
 
   --focus-ring: oklch(46% 0.13 240 / 0.5);
@@ -61,7 +61,7 @@
     --border-default: oklch(37% 0.008 250);
     --text-primary: oklch(95% 0.003 250);
     --text-secondary: oklch(78% 0.005 250);
-    --text-tertiary: oklch(60% 0.006 250);
+    --text-tertiary: oklch(66% 0.006 250);
 
     --accent: oklch(72% 0.11 235);
     --accent-strong: oklch(80% 0.1 235);
@@ -95,7 +95,7 @@
   --border-default: oklch(37% 0.008 250);
   --text-primary: oklch(95% 0.003 250);
   --text-secondary: oklch(78% 0.005 250);
-  --text-tertiary: oklch(60% 0.006 250);
+  --text-tertiary: oklch(66% 0.006 250);
 
   --accent: oklch(72% 0.11 235);
   --accent-strong: oklch(80% 0.1 235);

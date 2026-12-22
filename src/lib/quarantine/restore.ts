@@ -2,10 +2,22 @@ import { db } from "@/lib/db";
 import { getValidAccessToken } from "@/lib/providers/token-manager";
 import { withBackoff } from "@/lib/sync/backoff";
 import { modifyLabels, untrashMessage } from "@/lib/providers/google/gmail-client";
-import { moveMessage } from "@/lib/providers/microsoft/graph-client";
+import { moveStoredMessage } from "@/lib/providers/microsoft/stored-message";
 import type { RestoreSnapshot } from "@/lib/quarantine/quarantine";
 
 export class RestoreFailedError extends Error {}
+/** The mailbox no longer holds the message anywhere, so retrying can't help. */
+export class MessageGoneError extends RestoreFailedError {}
+
+function isNotFound(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { status?: number }).status === 404;
+}
+
+/** Back to the inbox when the mail came from there or from spam; otherwise its previous labels. */
+function labelsAfterRestore(labels: string[]): string[] {
+  const kept = labels.filter((label) => label !== "SPAM" && label !== "TRASH");
+  return labels.includes("SPAM") || kept.length === 0 ? [...new Set([...kept, "INBOX"])] : kept;
+}
 
 export async function restoreMessage(messageId: string): Promise<void> {
   const item = await db.quarantineItem.findUnique({
@@ -19,6 +31,7 @@ export async function restoreMessage(messageId: string): Promise<void> {
   const accessToken = await getValidAccessToken(message.accountId);
   const snapshot = JSON.parse(item.restoreSnapshot) as RestoreSnapshot;
 
+  let gone = false;
   try {
     if (snapshot.provider === "GOOGLE") {
       // Both calls are retried with backoff (unlike a single atomic call) so a
@@ -26,15 +39,29 @@ export async function restoreMessage(messageId: string): Promise<void> {
       // message out of Trash but still unlabeled. If it still fails after
       // retries, untrash is idempotent — the user can just retry restore.
       await withBackoff(() => untrashMessage(accessToken, message.providerMessageId));
-      await withBackoff(() => modifyLabels(accessToken, message.providerMessageId, snapshot.labelsToRestore, []));
+      await withBackoff(() => modifyLabels(accessToken, message.providerMessageId, labelsAfterRestore(snapshot.labelsToRestore), ["SPAM"]));
     } else {
-      await withBackoff(() => moveMessage(accessToken, message.providerMessageId, snapshot.parentFolderId));
+      // Mail the provider had filed as junk goes to the inbox, not back to junk: the user just said it isn't.
+      const destination = message.providerSpamFlag ? "inbox" : snapshot.parentFolderId;
+      gone = (await moveStoredMessage(accessToken, message, destination)) === "gone";
     }
   } catch (err) {
-    throw new RestoreFailedError(
-      `Impossible de restaurer ce message côté ${snapshot.provider === "GOOGLE" ? "Gmail" : "Outlook"} — il a peut-être été déplacé ou supprimé manuellement.`,
-      { cause: err },
-    );
+    gone = isNotFound(err);
+    if (!gone) {
+      throw new RestoreFailedError(
+        `${snapshot.provider === "GOOGLE" ? "Gmail" : "Outlook"} n'a pas répondu correctement. Le mail est toujours en quarantaine, réessaie dans un instant.`,
+        { cause: err },
+      );
+    }
+  }
+
+  if (gone) {
+    // Nothing left to restore: close the item so it doesn't stay listed as recoverable.
+    await db.$transaction([
+      db.quarantineItem.update({ where: { messageId }, data: { purgedAt: new Date() } }),
+      db.message.update({ where: { id: messageId }, data: { state: "TRASHED" } }),
+    ]);
+    throw new MessageGoneError("Ce mail n'existe plus dans ta boîte : il a été supprimé définitivement, il n'est plus récupérable.");
   }
 
   await db.$transaction([

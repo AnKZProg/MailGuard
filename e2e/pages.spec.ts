@@ -4,7 +4,7 @@ test("la quarantaine montre le mail retenu et sa date de purge", async ({ page }
   await page.goto("/quarantine");
   await expect(page.getByRole("heading", { name: "Quarantaine" })).toBeVisible();
   await expect(page.getByText("ALERTE SYSTÈME : PROTECTION INACTIVE")).toBeVisible();
-  await expect(page.getByText(/purge dans 1[01] jours/)).toBeVisible();
+  await expect(page.getByText(/encore 1[01] jours/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Restaurer" })).toBeVisible();
 });
 

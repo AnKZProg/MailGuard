@@ -73,11 +73,11 @@ async function runFileAccountIntoExistingFolders(accountId: string): Promise<Fil
       if (!destinationId) continue;
 
       try {
-        await withBackoff(async () => moveMessage(await getValidAccessToken(accountId), message.id, destinationId));
+        const newId = await withBackoff(async () => moveMessage(await getValidAccessToken(accountId), message.id, destinationId));
         await db.message
           .updateMany({
             where: { accountId, providerMessageId: message.id, state: "INBOX" },
-            data: { state: "ORGANIZED", providerFolder: destinationId },
+            data: { state: "ORGANIZED", providerFolder: destinationId, providerMessageId: newId ?? message.id },
           })
           .catch((err) => console.error(`[file-into-existing] mise à jour locale échouée pour ${message.id}`, err));
         moved++;

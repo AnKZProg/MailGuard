@@ -11,6 +11,8 @@ import { runSecurityAudit } from "@/lib/security/run-audit";
 import { emptyTrash } from "@/lib/maintenance/empty-trash";
 import { reclassifyProviderFlaggedMessages } from "@/lib/maintenance/reclassify-junk";
 import { mapWithConcurrency } from "@/lib/concurrency";
+import { reattachMovedMessages } from "@/lib/sync/follow-moved-messages";
+import { refreshGmailReadState } from "@/lib/sync/gmail-read-state";
 
 // Every account's sync also does many small SQLite writes against the same
 // on-disk file — syncing all accounts fully concurrently made unrelated page
@@ -54,6 +56,12 @@ const DEFAULT_WINDOW_DAYS = 30;
 // there's no "incremental" cursor to trust here, and re-listing is cheap since
 // already-seen ids are deduped before any per-message fetch.
 const JUNK_RESCAN_WINDOW_DAYS = 30;
+// Each sync looks back past the previous one, so a message whose fetch failed is
+// still in range on the next run instead of being lost once the cursor moves on.
+// Already-stored messages are skipped, which keeps the overlap cheap.
+const SYNC_OVERLAP_MS = 6 * 60 * 60 * 1000;
+/** Per sync, so one permanently failing message can't monopolise a run. */
+const MAX_RETRIES_PER_SYNC = 50;
 const accountSyncQueue = new Map<string, Promise<void>>();
 
 /**
@@ -77,7 +85,9 @@ export function enqueueSync(accountId: string): Promise<void> {
 async function runSyncForAccount(accountId: string): Promise<void> {
   const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
   const startedAt = new Date();
-  const since = account.lastSyncAt ?? new Date(Date.now() - DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const since = account.lastSyncAt
+    ? new Date(account.lastSyncAt.getTime() - SYNC_OVERLAP_MS)
+    : new Date(Date.now() - DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
   const syncRun = await db.syncRun.create({
     data: { accountId, kind: account.lastSyncAt ? "INCREMENTAL" : "FULL", startedAt },
@@ -89,7 +99,7 @@ async function runSyncForAccount(accountId: string): Promise<void> {
     const normalized =
       account.provider === "GOOGLE"
         ? await fetchNewGmailMessages(accountId, accessToken, since)
-        : await fetchNewGraphMessages(accessToken, since);
+        : await reattachMovedMessages(accountId, accessToken, await fetchNewGraphMessages(accessToken, since));
 
     // Sender policies and shadow-mode can't change mid-run — load once here
     // instead of classifyAndPersist re-querying both on every message below.
@@ -147,6 +157,14 @@ async function runSyncForAccount(accountId: string): Promise<void> {
       }
     }
 
+    await retryUnclassified(accountId, startedAt);
+
+    if (account.provider === "GOOGLE") {
+      await refreshGmailReadState(accountId, accessToken).catch((err) => {
+        console.error(`[sync] état lu/non lu non rafraîchi pour ${accountId}`, err);
+      });
+    }
+
     await runSecurityAudit(accountId, account.provider).catch((err) => {
       // A failed audit shouldn't fail the whole sync — the next run tries again.
       console.error(`[sync] audit sécurité échoué pour ${accountId}`, err);
@@ -175,6 +193,28 @@ async function runSyncForAccount(accountId: string): Promise<void> {
       await db.account.update({ where: { id: accountId }, data: { status: "NEEDS_RECONSENT" } });
     }
     throw err;
+  }
+}
+
+/**
+ * Messages stored by an earlier sync but never settled: classification crashed,
+ * or the quarantine/archive that followed failed. They are already known, so
+ * nothing else would ever pick them up again.
+ */
+async function retryUnclassified(accountId: string, before: Date): Promise<void> {
+  const pending = await db.message.findMany({
+    where: { accountId, classifiedAt: null, state: "INBOX", receivedAt: { lt: before } },
+    orderBy: { receivedAt: "desc" },
+    take: MAX_RETRIES_PER_SYNC,
+    select: { id: true },
+  });
+  if (pending.length === 0) return;
+
+  const context = await loadClassifyContext();
+  for (const { id } of pending) {
+    await classifyAndPersist(id, context).catch((err) => {
+      console.error(`[sync] nouvelle tentative échouée pour le message ${id}`, err);
+    });
   }
 }
 

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { setAllowlistOnly, setShadowMode } from "@/lib/settings/app-settings";
+import { setAllowlistOnly, setAutoEmptyTrash, setShadowMode } from "@/lib/settings/app-settings";
 import { assertId } from "@/lib/http/action-input";
 
 export async function disconnectAccount(formData: FormData): Promise<void> {
@@ -15,6 +15,7 @@ export async function disconnectAccount(formData: FormData): Promise<void> {
   // deleteMany (not delete) so a double-submit's second request — the row
   // already gone — doesn't throw P2025 instead of just being a no-op.
   await db.account.deleteMany({ where: { id: accountId } });
+  await setAllowlistOnly(accountId, false);
   revalidatePath("/accounts");
 }
 
@@ -22,6 +23,11 @@ export async function toggleShadowMode(formData: FormData): Promise<void> {
   await setShadowMode(formData.get("enabled") === "true");
   // The sidebar's status pill and toggle live in the root layout — refresh every page, not just /accounts.
   revalidatePath("/", "layout");
+}
+
+export async function toggleAutoEmptyTrash(formData: FormData): Promise<void> {
+  await setAutoEmptyTrash(formData.get("enabled") === "true");
+  revalidatePath("/accounts");
 }
 
 export async function toggleAllowlistOnly(formData: FormData): Promise<void> {

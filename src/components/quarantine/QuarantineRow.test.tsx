@@ -4,6 +4,8 @@ import { render, screen } from "@testing-library/react";
 
 vi.mock("@/app/actions/message-actions", () => ({ restoreNow: vi.fn() }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 import { QuarantineRow } from "./QuarantineRow";
 
 const NOW = new Date("2026-10-31T12:00:00Z").getTime();
@@ -27,10 +29,10 @@ function item(purgeInMs: number) {
 
 describe("QuarantineRow purge label", () => {
   it.each([
-    [-1000, "purge imminente", true],
-    [DAY / 2, "purge demain", true],
-    [3 * DAY, "purge dans 3 jours", true],
-    [10 * DAY, "purge dans 10 jours", false],
+    [-1000, "sort de la liste aujourd'hui", true],
+    [DAY / 2, "sort de la liste demain", true],
+    [3 * DAY, "encore 3 jours", true],
+    [10 * DAY, "encore 10 jours", false],
   ])("%d ms before purge reads %s", (delta, label, urgent) => {
     render(<QuarantineRow item={item(delta)} now={NOW} />);
     expect(screen.getByText(label).className.includes("text-verdict-phishing")).toBe(urgent);

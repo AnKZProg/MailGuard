@@ -1,6 +1,7 @@
 import { Users, Plus } from "lucide-react";
 import { db } from "@/lib/db";
-import { getAllowlistOnlyAccounts, isShadowModeEnabled } from "@/lib/settings/app-settings";
+import { getAllowlistOnlyAccounts, getAutoEmptyTrashPreference, isShadowModeEnabled } from "@/lib/settings/app-settings";
+import { AutoEmptyTrashToggle } from "@/components/accounts/AutoEmptyTrashToggle";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FlashBanner } from "@/components/accounts/FlashBanner";
 import { AccountRow } from "@/components/accounts/AccountRow";
@@ -19,9 +20,10 @@ export default async function AccountsPage({
   searchParams: Promise<{ connected?: string; error?: string }>;
 }) {
   const { connected, error } = await searchParams;
-  const [accounts, shadowMode, backup, allowlistOnly] = await Promise.all([
+  const [accounts, shadowMode, autoEmptyTrash, backup, allowlistOnly] = await Promise.all([
     db.account.findMany({ orderBy: { createdAt: "asc" } }),
     isShadowModeEnabled(),
+    getAutoEmptyTrashPreference(),
     currentBackupStatus(),
     getAllowlistOnlyAccounts(),
   ]);
@@ -100,6 +102,7 @@ export default async function AccountsPage({
             Comportement
           </h2>
           <ShadowModeToggle enabled={shadowMode} />
+          <AutoEmptyTrashToggle enabled={autoEmptyTrash} />
         </section>
 
         <section aria-labelledby="maintenance-title" className="flex flex-col gap-2">

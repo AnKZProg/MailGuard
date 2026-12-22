@@ -1,3 +1,5 @@
+import { providerFetch } from "@/lib/http/provider-fetch";
+
 const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 
 const SELECT_FIELDS = [
@@ -29,18 +31,18 @@ export class GraphApiError extends Error {
   }
 }
 
+function retryAfterSeconds(response: Response): number | undefined {
+  const value = Number(response.headers.get("Retry-After"));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 async function graphFetch(accessToken: string, url: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(url, {
+  const response = await providerFetch(url, {
     ...init,
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", ...init?.headers },
   });
   if (!response.ok) {
-    const retryAfter = response.headers.get("Retry-After");
-    throw new GraphApiError(
-      `Requête Graph échouée: ${url} (${response.status})`,
-      response.status,
-      retryAfter ? Number(retryAfter) : undefined,
-    );
+    throw new GraphApiError(`Requête Graph échouée: ${url} (${response.status})`, response.status, retryAfterSeconds(response));
   }
   return response;
 }
@@ -225,7 +227,7 @@ export async function findFolderIdByName(accessToken: string, displayName: strin
 /** Deleting a folder that still has messages in it moves them to Deleted Items —
  * callers that want the messages preserved elsewhere must move them out first. */
 export async function deleteFolder(accessToken: string, folderId: string): Promise<void> {
-  const response = await fetch(`${GRAPH_BASE}/me/mailFolders/${folderId}`, {
+  const response = await providerFetch(`${GRAPH_BASE}/me/mailFolders/${folderId}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -235,45 +237,69 @@ export async function deleteFolder(accessToken: string, folderId: string): Promi
 }
 
 /**
- * A 404 here means the message is already gone (moved/deleted by a previous
- * run, or by the user directly in their mailbox) — that's the goal state this
- * call was trying to reach anyway, so it's treated as success rather than a
- * failure a caller has to retry forever.
+ * Moves a message and returns its NEW id: Graph's move creates a copy in the
+ * destination folder and removes the original, so the id used here is dead
+ * afterwards and the caller must store the returned one. Returns null on a 404
+ * (this id no longer exists). For a message MailGuard has stored, use
+ * moveStoredMessage, which does both and can find a message whose id went stale.
  */
-export async function moveMessage(accessToken: string, messageId: string, destinationFolderId: string): Promise<void> {
-  const response = await fetch(`${GRAPH_BASE}/me/messages/${messageId}/move`, {
+export async function moveMessage(accessToken: string, messageId: string, destinationFolderId: string): Promise<string | null> {
+  const response = await providerFetch(`${GRAPH_BASE}/me/messages/${messageId}/move`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ destinationId: destinationFolderId }),
   });
-  if (!response.ok && response.status !== 404) {
-    throw new GraphApiError(`Déplacement Outlook échoué: ${messageId}`, response.status);
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new GraphApiError(`Déplacement Outlook échoué: ${messageId}`, response.status, retryAfterSeconds(response));
+  }
+  const moved = (await response.json()) as { id: string };
+  return moved.id;
+}
+
+/** False when this id no longer designates a message (moved or deleted since it was listed). */
+export async function messageExists(accessToken: string, messageId: string): Promise<boolean> {
+  try {
+    await graphFetch(accessToken, `${GRAPH_BASE}/me/messages/${messageId}?$select=id`);
+    return true;
+  } catch (err) {
+    if (err instanceof GraphApiError && err.status === 404) return false;
+    throw err;
   }
 }
 
-export async function listDeletedItemsMessageIds(accessToken: string): Promise<string[]> {
-  return listMessageIdsInFolder(accessToken, "deleteditems");
+/**
+ * Current id of a message, looked up by its Message-ID header — the only
+ * identifier that survives a move. Searches every folder, Deleted Items included.
+ * Null when the mailbox no longer holds it.
+ */
+export async function findMessageIdByInternetId(accessToken: string, internetMessageId: string): Promise<string | null> {
+  const url = new URL(`${GRAPH_BASE}/me/messages`);
+  url.searchParams.set("$filter", `internetMessageId eq '${internetMessageId.replace(/'/g, "''")}'`);
+  url.searchParams.set("$select", "id");
+  const response = await graphFetch(accessToken, url.toString());
+  const { value } = (await response.json()) as { value: { id: string }[] };
+  return value[0]?.id ?? null;
 }
 
-/** Enumerates every message id currently sitting in the given folder (well-known
- * name or a folder id), used to find whatever is still in a custom folder for
- * cleanup/migration. */
-export async function listMessageIdsInFolder(accessToken: string, folder: string): Promise<string[]> {
-  const ids: string[] = [];
+export type DeletedItem = { id: string; internetMessageId?: string };
+
+export async function listDeletedItems(accessToken: string): Promise<DeletedItem[]> {
+  const items: DeletedItem[] = [];
   let url: string | undefined = (() => {
-    const u = new URL(`${GRAPH_BASE}/me/mailFolders/${folder}/messages`);
-    u.searchParams.set("$select", "id");
+    const u = new URL(`${GRAPH_BASE}/me/mailFolders/deleteditems/messages`);
+    u.searchParams.set("$select", "id,internetMessageId");
     u.searchParams.set("$top", "100");
     return u.toString();
   })();
 
   while (url) {
     const response = await graphFetch(accessToken, url);
-    const page = (await response.json()) as { value: { id: string }[]; "@odata.nextLink"?: string };
-    for (const m of page.value) ids.push(m.id);
+    const page = (await response.json()) as { value: DeletedItem[]; "@odata.nextLink"?: string };
+    items.push(...page.value);
     url = page["@odata.nextLink"];
   }
-  return ids;
+  return items;
 }
 
 /**
@@ -282,7 +308,7 @@ export async function listMessageIdsInFolder(accessToken: string, folder: string
  * closest thing to "gone" this API offers without an Exchange admin.
  */
 export async function permanentlyDeleteMessage(accessToken: string, messageId: string): Promise<void> {
-  const response = await fetch(`${GRAPH_BASE}/me/messages/${messageId}`, {
+  const response = await providerFetch(`${GRAPH_BASE}/me/messages/${messageId}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -357,7 +383,7 @@ export async function ensureSenderBlockRule(
   const conditions: RuleConditions =
     scope === "ADDRESS" ? { fromAddresses: [{ emailAddress: { address: matchValue } }] } : { senderContains: [matchValue] };
 
-  const response = await fetch(`${GRAPH_BASE}/me/mailFolders/inbox/messageRules`, {
+  const response = await providerFetch(`${GRAPH_BASE}/me/mailFolders/inbox/messageRules`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -390,7 +416,7 @@ export async function removeSenderBlockRule(accessToken: string, pattern: string
   });
   if (!match) return;
 
-  const response = await fetch(`${GRAPH_BASE}/me/mailFolders/inbox/messageRules/${match.id}`, {
+  const response = await providerFetch(`${GRAPH_BASE}/me/mailFolders/inbox/messageRules/${match.id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}` },
   });

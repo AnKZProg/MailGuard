@@ -22,7 +22,7 @@ export function SyncButton({ variant = "header" }: { variant?: "header" | "sideb
     toast.promise(promise, {
       loading: "Synchronisation en cours...",
       success: (data) => `${data.synced} compte(s) synchronisé(s)${data.failed ? `, ${data.failed} échec(s)` : ""}`,
-      error: "Échec de la synchronisation — vérifie les identifiants dans .env.local",
+      error: "Échec de la synchronisation. La page Aide dit ce qui ne va pas.",
     });
 
     try {

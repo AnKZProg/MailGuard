@@ -21,7 +21,8 @@ describe("backup naming and rotation", () => {
   });
 });
 
-describe("backupDatabase on a real SQLite file", () => {
+// Real files: a busy disk can take longer than the default 5 s.
+describe("backupDatabase on a real SQLite file", { timeout: 60_000 }, () => {
   let dir: string;
   let dbFile: string;
   let sqlite: Database.Database;

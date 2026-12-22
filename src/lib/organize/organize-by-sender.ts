@@ -153,15 +153,17 @@ async function runOrganizeAccountBySender(accountId: string): Promise<OrganizeBy
 
     for (const providerMessageId of group.ids) {
       try {
+        let currentId = providerMessageId;
         if (account.provider === "GOOGLE") {
           await withBackoff(async () => modifyLabels(await getValidAccessToken(accountId), providerMessageId, [destinationId!], ["INBOX"]));
         } else {
-          await withBackoff(async () => moveMessage(await getValidAccessToken(accountId), providerMessageId, destinationId!));
+          // Outlook gives a moved mail a new id: keep the local row pointing at it.
+          currentId = (await withBackoff(async () => moveMessage(await getValidAccessToken(accountId), providerMessageId, destinationId!))) ?? providerMessageId;
         }
         await db.message
           .updateMany({
             where: { accountId, providerMessageId, state: "INBOX" },
-            data: { state: "ORGANIZED", providerFolder: destinationId },
+            data: { state: "ORGANIZED", providerFolder: destinationId, providerMessageId: currentId },
           })
           .catch((err) => console.error(`[organize-by-sender] mise à jour locale échouée pour ${providerMessageId}`, err));
         moved++;

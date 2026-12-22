@@ -33,8 +33,9 @@ export async function reconcileFindings(accountId: string, scannedKinds: Finding
     });
   }
 
-  for (const finding of fresh) {
-    const key = freshKey(finding);
+  // Two rules forwarding to the same address are one finding, not two rows.
+  const distinct = new Map(fresh.map((f) => [freshKey(f), f]));
+  for (const [key, finding] of distinct) {
     const existing = existingByKey.get(key);
     if (existing) {
       await db.securityFinding.update({ where: { id: existing.id }, data: { lastSeenAt: now } });

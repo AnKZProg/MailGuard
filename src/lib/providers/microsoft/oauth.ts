@@ -1,3 +1,4 @@
+import { providerFetch } from "@/lib/http/provider-fetch";
 import { getEnv } from "@/lib/env";
 
 export const MICROSOFT_SCOPES = [
@@ -52,7 +53,7 @@ export class MicrosoftOAuthError extends Error {
 
 export async function exchangeMicrosoftCode(code: string, codeVerifier: string): Promise<MicrosoftTokenResponse> {
   const env = getEnv();
-  const response = await fetch(TOKEN_ENDPOINT, {
+  const response = await providerFetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -81,7 +82,7 @@ export async function exchangeMicrosoftCode(code: string, codeVerifier: string):
  */
 export async function refreshMicrosoftAccessToken(refreshToken: string): Promise<MicrosoftTokenResponse> {
   const env = getEnv();
-  const response = await fetch(TOKEN_ENDPOINT, {
+  const response = await providerFetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -111,7 +112,7 @@ export type MicrosoftUserInfo = {
 };
 
 export async function fetchMicrosoftUserInfo(accessToken: string): Promise<MicrosoftUserInfo> {
-  const response = await fetch(ME_ENDPOINT, {
+  const response = await providerFetch(ME_ENDPOINT, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok) {

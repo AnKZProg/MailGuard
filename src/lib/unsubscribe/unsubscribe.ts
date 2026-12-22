@@ -1,26 +1,17 @@
 import { db } from "@/lib/db";
-import { assertPublicHttpUrl } from "@/lib/unsubscribe/ssrf-guard";
+import { requestPublicUrl, type PublicResponse } from "@/lib/unsubscribe/public-request";
 
 export type UnsubscribeResult = "success" | "unsupported" | "failed";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 function extractUris(listUnsubscribe: string): string[] {
   const matches = listUnsubscribe.match(/<([^>]+)>/g) ?? [];
   return matches.map((m) => m.slice(1, -1).trim());
 }
 
-/**
- * Executes the unsubscribe mechanism a message's own List-Unsubscribe header
- * declares (RFC 2369 / RFC 8058) — this is a structured, standardized signal
- * senders publish specifically so mail clients can act on it automatically
- * (exactly what Gmail/Outlook's built-in "Unsubscribe" button does), not
- * something MailGuard infers from the message body.
- *
- * Only http(s) targets are supported: a mailto: target would require send
- * permission, which MailGuard's OAuth scopes deliberately don't request.
- */
 const USER_AGENT = "Mozilla/5.0 (compatible; MailGuard/1.0; +local-mail-client)";
 
 /**
@@ -29,14 +20,12 @@ const USER_AGENT = "Mozilla/5.0 (compatible; MailGuard/1.0; +local-mail-client)"
  * unsubscribe link could otherwise 302 to an internal target the initial
  * check never saw.
  */
-async function tryMethod(uri: string, method: "GET" | "POST", oneClick: boolean): Promise<Response> {
+async function tryMethod(uri: string, method: "GET" | "POST", oneClick: boolean): Promise<PublicResponse> {
   let target = uri;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    await assertPublicHttpUrl(target);
-    const response = await fetch(target, {
+    const response = await requestPublicUrl(target, {
       method,
-      redirect: "manual",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      timeoutMs: REQUEST_TIMEOUT_MS,
       headers: {
         "User-Agent": USER_AGENT,
         ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
@@ -44,9 +33,8 @@ async function tryMethod(uri: string, method: "GET" | "POST", oneClick: boolean)
       ...(method === "POST" && oneClick ? { body: "List-Unsubscribe=One-Click" } : {}),
     });
 
-    const location = [301, 302, 303, 307, 308].includes(response.status) ? response.headers.get("location") : null;
-    if (!location) return response;
-    target = new URL(location, target).toString();
+    if (!REDIRECT_STATUSES.has(response.status) || !response.location) return response;
+    target = new URL(response.location, target).toString();
   }
   throw new Error("trop de redirections");
 }
@@ -86,7 +74,7 @@ export async function attemptUnsubscribe(
       response = await tryMethod(httpUri, fallbackMethod, oneClick);
     }
 
-    if (!response.ok) {
+    if (response.status < 200 || response.status > 299) {
       return { result: "failed", detail: `Le serveur du lien de désabonnement a répondu ${response.status}` };
     }
     return { result: "success", detail: httpUri };

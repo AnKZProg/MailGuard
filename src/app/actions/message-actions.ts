@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { trashMessageById } from "@/lib/mail/trash";
 import { quarantineMessage } from "@/lib/quarantine/quarantine";
-import { restoreMessage } from "@/lib/quarantine/restore";
+import { MessageGoneError, RestoreFailedError, restoreMessage } from "@/lib/quarantine/restore";
 import { blockSenderPermanently } from "@/lib/policy/block-sender";
 import { correctVerdict, learnQuietly } from "@/lib/classify/correct-verdict";
 import type { Verdict } from "@prisma/client";
@@ -28,12 +28,24 @@ export async function quarantineNow(messageId: string): Promise<void> {
   revalidatePath("/quarantine");
 }
 
-export async function restoreNow(messageId: string): Promise<void> {
+/** `gone`: the mailbox no longer has the mail, so it left the quarantine list too. */
+export type RestoreResult = { ok: true } | { ok: false; gone: boolean; message: string };
+
+export async function restoreNow(messageId: string): Promise<RestoreResult> {
   assertMessageId(messageId);
-  await restoreMessage(messageId);
+  try {
+    await restoreMessage(messageId);
+  } catch (err) {
+    console.error("[restore]", err);
+    revalidatePath("/quarantine");
+    // Returned, not thrown: production hides the message of an error thrown by an action.
+    const message = err instanceof RestoreFailedError ? err.message : "Restauration impossible pour l'instant, réessaie dans un instant.";
+    return { ok: false, gone: err instanceof MessageGoneError, message };
+  }
   await learnQuietly(messageId, "LEGITIMATE");
   revalidatePath("/");
   revalidatePath("/quarantine");
+  return { ok: true };
 }
 
 export async function trashNow(messageId: string): Promise<void> {

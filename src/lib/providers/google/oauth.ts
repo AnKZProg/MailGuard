@@ -1,3 +1,4 @@
+import { providerFetch } from "@/lib/http/provider-fetch";
 import { getEnv } from "@/lib/env";
 
 export const GOOGLE_SCOPES = [
@@ -52,7 +53,7 @@ export class GoogleOAuthError extends Error {
 
 export async function exchangeGoogleCode(code: string, codeVerifier: string): Promise<GoogleTokenResponse> {
   const env = getEnv();
-  const response = await fetch(TOKEN_ENDPOINT, {
+  const response = await providerFetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -72,7 +73,7 @@ export async function exchangeGoogleCode(code: string, codeVerifier: string): Pr
 
 export async function refreshGoogleAccessToken(refreshToken: string): Promise<GoogleTokenResponse> {
   const env = getEnv();
-  const response = await fetch(TOKEN_ENDPOINT, {
+  const response = await providerFetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -100,7 +101,7 @@ export type GoogleUserInfo = {
 };
 
 export async function fetchGoogleUserInfo(accessToken: string): Promise<GoogleUserInfo> {
-  const response = await fetch(USERINFO_ENDPOINT, {
+  const response = await providerFetch(USERINFO_ENDPOINT, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok) {

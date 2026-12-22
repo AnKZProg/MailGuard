@@ -51,13 +51,14 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="text-text-primary">Rien n&apos;est envoyé à un tiers.</strong> Aucune télémétrie,
-              aucun analytics, aucun appel réseau en dehors des API officielles Google/Microsoft que tu as toi-même
-              configurées.
+              aucun analytics. MailGuard n&apos;appelle que les API officielles Google/Microsoft que tu as configurées, et
+              le site d&apos;un expéditeur quand tu cliques toi-même sur un désabonnement.
             </li>
             <li>
               <strong className="text-text-primary">La quarantaine ne supprime jamais définitivement.</strong> Un mail
-              classé spam/phishing part dans la Corbeille native du fournisseur (Gmail/Outlook) — récupérable
-              normalement, jamais effacé de force par l&apos;automatisation.
+              classé spam/phishing part dans la corbeille de Gmail ou d&apos;Outlook, qui la vide elle-même au bout d&apos;un
+              moment. Seule option qui efface pour de bon : le vidage automatique de la corbeille Outlook, désactivé par
+              défaut, qui ne touche jamais un mail en quarantaine.
             </li>
           </ul>
         </Section>

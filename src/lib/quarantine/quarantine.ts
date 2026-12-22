@@ -3,7 +3,8 @@ import { getValidAccessToken } from "@/lib/providers/token-manager";
 import { getQuarantineDays } from "@/lib/settings/app-settings";
 import { withBackoff } from "@/lib/sync/backoff";
 import { trashMessage } from "@/lib/providers/google/gmail-client";
-import { moveMessage, getWellKnownFolderId } from "@/lib/providers/microsoft/graph-client";
+import { getWellKnownFolderId } from "@/lib/providers/microsoft/graph-client";
+import { moveStoredMessage } from "@/lib/providers/microsoft/stored-message";
 
 type GmailSnapshot = { provider: "GOOGLE"; labelsToRestore: string[] };
 type GraphSnapshot = { provider: "MICROSOFT"; parentFolderId: string };
@@ -32,7 +33,7 @@ export async function quarantineMessage(messageId: string, reason: "spam" | "phi
   } else {
     snapshot = { provider: "MICROSOFT", parentFolderId: message.providerFolder ?? "inbox" };
     const deletedItemsId = await withBackoff(() => getWellKnownFolderId(accessToken, "deleteditems"));
-    await withBackoff(() => moveMessage(accessToken, message.providerMessageId, deletedItemsId));
+    await moveStoredMessage(accessToken, message, deletedItemsId);
   }
 
   const quarantineDays = await getQuarantineDays();

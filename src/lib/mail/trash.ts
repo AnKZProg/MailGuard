@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import { getValidAccessToken } from "@/lib/providers/token-manager";
 import { withBackoff } from "@/lib/sync/backoff";
 import { trashMessage as gmailTrash } from "@/lib/providers/google/gmail-client";
-import { moveMessage, getWellKnownFolderId } from "@/lib/providers/microsoft/graph-client";
+import { getWellKnownFolderId } from "@/lib/providers/microsoft/graph-client";
+import { moveStoredMessage } from "@/lib/providers/microsoft/stored-message";
 
 /** Moves one message to the provider's trash (not a hard delete) and marks it TRASHED locally. */
 export async function trashMessageById(messageId: string): Promise<void> {
@@ -15,7 +16,7 @@ export async function trashMessageById(messageId: string): Promise<void> {
     await withBackoff(() => gmailTrash(accessToken, message.providerMessageId));
   } else {
     const deletedItemsId = await withBackoff(() => getWellKnownFolderId(accessToken, "deleteditems"));
-    await withBackoff(() => moveMessage(accessToken, message.providerMessageId, deletedItemsId));
+    await moveStoredMessage(accessToken, message, deletedItemsId);
   }
 
   await db.$transaction([

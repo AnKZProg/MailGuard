@@ -1,28 +1,47 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMany = vi.fn();
-vi.mock("@/lib/db", () => ({ db: { quarantineItem: { findMany: (...args: unknown[]) => findMany(...args) } } }));
-vi.mock("@/lib/providers/token-manager", () => ({ getValidAccessToken: vi.fn() }));
+const update = vi.fn();
+const create = vi.fn();
+const transaction = vi.fn();
+vi.mock("@/lib/db", () => ({
+  db: {
+    quarantineItem: { findMany: (...args: unknown[]) => findMany(...args), update: (...args: unknown[]) => update(...args) },
+    message: { update: (...args: unknown[]) => update(...args) },
+    auditLog: { create: (...args: unknown[]) => create(...args) },
+    $transaction: (operations: unknown[]) => transaction(operations),
+  },
+}));
 
 import { purgeAllActiveItems, purgeDueItems } from "./purge";
 
-describe("purge only targets accounts that can reach their provider", () => {
+const DUE_ITEM = { id: "item-1", messageId: "msg-1", accountId: "acc-1" };
+
+describe("purge closes quarantine items without asking the provider", () => {
   beforeEach(() => {
-    findMany.mockReset();
-    findMany.mockResolvedValue([]);
+    vi.clearAllMocks();
+    findMany.mockResolvedValue([DUE_ITEM]);
+    transaction.mockResolvedValue([]);
   });
 
-  it("skips items of accounts that need reconnecting in the scheduled purge", async () => {
-    await expect(purgeDueItems()).resolves.toEqual({ purged: 0, failed: 0 });
+  it("closes only the items past their retention date", async () => {
+    await expect(purgeDueItems()).resolves.toEqual({ purged: 1, failed: 0 });
     const { where } = findMany.mock.calls[0][0];
-    expect(where.message).toEqual({ account: { status: "ACTIVE" } });
-    expect(where.purgeAfter).toBeDefined();
+    expect(where.purgeAfter).toEqual({ lte: expect.any(Date) });
+    expect(where.restoredAt).toBeNull();
+    expect(where.purgedAt).toBeNull();
+    expect(transaction).toHaveBeenCalledTimes(1);
   });
 
-  it("applies the same filter to the user's purge-all", async () => {
-    await purgeAllActiveItems();
+  it("closes every active item, regardless of the countdown, for the user's action", async () => {
+    await expect(purgeAllActiveItems()).resolves.toEqual({ purged: 1, failed: 0 });
     const { where } = findMany.mock.calls[0][0];
-    expect(where.message).toEqual({ account: { status: "ACTIVE" } });
     expect(where.purgeAfter).toBeUndefined();
+  });
+
+  it("counts an item as failed when its update fails, and keeps going", async () => {
+    findMany.mockResolvedValue([DUE_ITEM, { ...DUE_ITEM, id: "item-2" }]);
+    transaction.mockRejectedValueOnce(new Error("disque plein")).mockResolvedValueOnce([]);
+    await expect(purgeAllActiveItems()).resolves.toEqual({ purged: 1, failed: 1 });
   });
 });

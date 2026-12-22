@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import { getValidAccessToken } from "@/lib/providers/token-manager";
 import { withBackoff } from "@/lib/sync/backoff";
 import { modifyLabels } from "@/lib/providers/google/gmail-client";
-import { moveMessage, getWellKnownFolderId } from "@/lib/providers/microsoft/graph-client";
+import { getWellKnownFolderId } from "@/lib/providers/microsoft/graph-client";
+import { moveStoredMessage } from "@/lib/providers/microsoft/stored-message";
 
 /**
  * Moves a newsletter out of the visible Inbox (Gmail: drop the INBOX label,
@@ -19,7 +20,7 @@ export async function archiveNewsletterMessage(messageId: string): Promise<void>
     await withBackoff(() => modifyLabels(accessToken, message.providerMessageId, [], ["INBOX"]));
   } else {
     const archiveId = await withBackoff(() => getWellKnownFolderId(accessToken, "archive"));
-    await withBackoff(() => moveMessage(accessToken, message.providerMessageId, archiveId));
+    await moveStoredMessage(accessToken, message, archiveId);
   }
 }
 
@@ -32,6 +33,6 @@ export async function unarchiveMessage(messageId: string): Promise<void> {
     await withBackoff(() => modifyLabels(accessToken, message.providerMessageId, ["INBOX"], []));
   } else {
     const inboxId = await withBackoff(() => getWellKnownFolderId(accessToken, "inbox"));
-    await withBackoff(() => moveMessage(accessToken, message.providerMessageId, inboxId));
+    await moveStoredMessage(accessToken, message, inboxId);
   }
 }

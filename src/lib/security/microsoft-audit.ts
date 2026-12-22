@@ -10,9 +10,10 @@ type RuleActions = {
   forwardAsAttachmentTo?: { emailAddress?: { address?: string } }[];
 };
 
-function firstTarget(actions: RuleActions): string | undefined {
-  const recipient = actions.forwardTo?.[0] ?? actions.redirectTo?.[0] ?? actions.forwardAsAttachmentTo?.[0];
-  return recipient?.emailAddress?.address;
+/** Every address a rule sends mail to: an attacker's can hide behind a harmless first recipient. */
+export function forwardTargets(actions: RuleActions): string[] {
+  const recipients = [...(actions.forwardTo ?? []), ...(actions.redirectTo ?? []), ...(actions.forwardAsAttachmentTo ?? [])];
+  return [...new Set(recipients.map((r) => r.emailAddress?.address).filter((address) => address !== undefined))];
 }
 
 /**
@@ -27,9 +28,7 @@ export async function auditMicrosoftAccount(accessToken: string, ownAddresses: s
   const findings: RawFinding[] = [];
 
   for (const rule of rules) {
-    const actions = (rule.actions ?? {}) as RuleActions;
-    const target = firstTarget(actions);
-    if (target) {
+    for (const target of forwardTargets((rule.actions ?? {}) as RuleActions)) {
       findings.push({
         kind: "INBOX_RULE_FORWARD",
         severity: "CRITICAL",
