@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getValidAccessToken } from "@/lib/providers/token-manager";
-import { getMessageBody as getGmailBody } from "@/lib/providers/google/gmail-client";
+import { GmailApiError, getMessageBody as getGmailBody } from "@/lib/providers/google/gmail-client";
+import { GraphApiError } from "@/lib/providers/microsoft/graph-client";
 import { getStoredMessageBody } from "@/lib/providers/microsoft/stored-message";
 import { isSameOriginRequest } from "@/lib/http/same-origin";
 
@@ -27,6 +28,10 @@ export async function GET(request: Request, context: RouteContext<"/api/messages
         : await getStoredMessageBody(accessToken, message);
     return NextResponse.json(body);
   } catch (err) {
+    // Deleted from the real mailbox (by the user elsewhere, or an emptied trash): expected, not a failure to log.
+    if ((err instanceof GraphApiError || err instanceof GmailApiError) && err.status === 404) {
+      return NextResponse.json({ error: "gone" }, { status: 410 });
+    }
     console.error("[messages/body]", err);
     return NextResponse.json({ error: "fetch_failed" }, { status: 502 });
   }

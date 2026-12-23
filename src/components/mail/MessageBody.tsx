@@ -6,6 +6,12 @@ import { Loader2 } from "lucide-react";
 type Body = { contentType: "text" | "html"; content: string };
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "loaded"; body: Body };
 
+const LOAD_FAILED = "Impossible de charger le contenu du message.";
+const GONE = "Ce mail n'existe plus dans ta boîte : il a été supprimé, ou la corbeille a été vidée. MailGuard ne peut plus l'afficher ni le restaurer.";
+const HTTP_GONE = 410;
+
+class BodyUnavailableError extends Error {}
+
 /**
  * Renders a message body fetched on demand. HTML is shown in a fully sandboxed
  * iframe (`sandbox=""` — no scripts, no forms, no top-navigation, no same-origin
@@ -23,14 +29,14 @@ export function MessageBody({ messageId }: { messageId: string }) {
     let cancelled = false;
     fetch(`/api/messages/${messageId}/body`)
       .then((res) => {
-        if (!res.ok) throw new Error("fetch_failed");
+        if (!res.ok) throw new BodyUnavailableError(res.status === HTTP_GONE ? GONE : LOAD_FAILED);
         return res.json();
       })
       .then((body: Body) => {
         if (!cancelled) setState({ kind: "loaded", body });
       })
-      .catch(() => {
-        if (!cancelled) setState({ kind: "error", message: "Impossible de charger le contenu du message." });
+      .catch((err: unknown) => {
+        if (!cancelled) setState({ kind: "error", message: err instanceof BodyUnavailableError ? err.message : LOAD_FAILED });
       });
     return () => {
       cancelled = true;
