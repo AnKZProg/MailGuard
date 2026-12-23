@@ -10,6 +10,17 @@ updates:
       # Batch low-risk patch/minor bumps into one PR instead of one per package.
       minor-and-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # Majors that can't be taken yet; remove a line once its reason is gone.
+      # Prisma's SQLite adapter requires better-sqlite3 ^12.
+      - dependency-name: "better-sqlite3"
+        update-types: ["version-update:semver-major"]
+      # eslint-plugin-react (via eslint-config-next) supports ESLint up to 9.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      # Follows the Node major used by CI and the Docker image (24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions used by the workflows themselves
   - package-ecosystem: "github-actions"
