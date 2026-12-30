@@ -53,7 +53,7 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "minimatch": "^11.0.21",
+    "minimatch": "^11.0.31",
     "effect": "3.22.6",
     "mysql2": "^3.24.7"
   },
